@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG MANGAL_SHA
-ARG KCC_SHA
+ARG MANGAL_SHA=725d0723cff51138fb52e060f3418e49cae8fd6f
+ARG KCC_SHA=d2288fb5dbd85d39b5a36fc2ac465c69ba14a7aa
 
 # STAGE 1: mangal (Go). Same ldflags as the mangal Makefile.
 FROM golang:1.19 AS mangal

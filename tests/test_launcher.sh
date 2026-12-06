@@ -25,5 +25,4 @@ printf '%s\n' "$out" | sed -n '/^img:test$/,$p' | sed -n 3p | grep -qx 'oyasumi 
 printf '%s\n' "$out" | grep -qx "$(id -u):$(id -g)" || fail "uid:gid missing"
 printf '%s\n' "$out" | grep -qx -- '--user' || fail "--user missing"
 printf '%s\n' "$out" | grep -qx -- '-it' && fail "-it used without a TTY"
-[ -d "$TMP/cfg/kindlemanga" ] || true
 echo "ok"
