@@ -14,23 +14,38 @@ KINDLEGEN_HELP = (
 )
 
 
+def choose_hit(
+    query: str, cfg: Config, pick: int | None, out: TextIO
+) -> mangal.MangaHit | int:
+    """Search and settle on one hit, or print why not and return an exit code."""
+    hits = mangal.search(query, cfg.source)
+    if not hits:
+        print(f'No manga found for "{query}" on {cfg.source}', file=out)
+        return 1
+    if pick is None:
+        if len(hits) > 1:
+            print(f'Several matches for "{query}"; choose one with --pick N:', file=out)
+            print_hits(hits, out)
+            return 2
+        return hits[0]
+    return mangal.MangaHit(pick=pick, name="", source=cfg.source)
+
+
+def print_hits(hits: list[mangal.MangaHit], out: TextIO) -> None:
+    for h in hits:
+        print(f"{h.pick}  {h.name}  ({h.source})", file=out)
+
+
 def run_get(query: str, spec: str, cfg: Config, pick: int | None, out: TextIO) -> int:
     if cfg.format == "MOBI" and not kcc.kindlegen_ok():
         print(KINDLEGEN_HELP, file=out)
         return 2
 
     try:
-        hits = mangal.search(query, cfg.source)
-        if not hits:
-            print(f'No manga found for "{query}" on {cfg.source}', file=out)
-            return 1
-        if pick is None:
-            if len(hits) > 1:
-                print(f'Several matches for "{query}"; choose one with --pick N:', file=out)
-                for h in hits:
-                    print(f"{h.pick}  {h.name}  ({h.source})", file=out)
-                return 2
-            pick = hits[0].pick
+        picked = choose_hit(query, cfg, pick, out)
+        if isinstance(picked, int):
+            return picked
+        pick = picked.pick
         manga = mangal.resolve(query, cfg.source, pick)
         selection = chapters.select(manga.chapters, spec)
     except (mangal.MangalError, chapters.SpecError) as e:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from kindlemanga import kcc, mangal
 from kindlemanga.config import FORMATS, Config, ConfigError, load_config
-from kindlemanga.pipeline import run_get
+from kindlemanga.pipeline import choose_hit, print_hits, run_get
 
 
 def _config_path() -> Path:
@@ -64,18 +64,6 @@ def _override(cfg: Config, args: argparse.Namespace) -> Config:
     return cfg
 
 
-def _resolve_pick(query: str, cfg: Config, pick: int | None) -> int | str:
-    """Return the pick to use, or an error message."""
-    hits = mangal.search(query, cfg.source)
-    if not hits:
-        return f'No manga found for "{query}" on {cfg.source}'
-    if pick is None:
-        if len(hits) > 1:
-            return "Several matches; choose one with --pick N"
-        return hits[0].pick
-    return pick
-
-
 def _doctor(cfg_path: Path) -> int:
     ok_all = True
 
@@ -127,14 +115,12 @@ def main(argv: list[str] | None = None) -> int:
             if not hits:
                 print(f'No manga found for "{args.query}" on {cfg.source}')
                 return 1
-            for h in hits:
-                print(f"{h.pick}  {h.name}  ({h.source})")
+            print_hits(hits, sys.stdout)
             return 0
-        pick = _resolve_pick(args.query, cfg, args.pick)
-        if isinstance(pick, str):
-            print(pick)
-            return 1 if pick.startswith("No manga") else 2
-        manga = mangal.resolve(args.query, cfg.source, pick)
+        picked = choose_hit(args.query, cfg, args.pick, sys.stdout)
+        if isinstance(picked, int):
+            return picked
+        manga = mangal.resolve(args.query, cfg.source, picked.pick)
         for c in manga.chapters:
             num = "?" if c.number is None else f"{c.number:g}"
             print(f"{num}  {c.name}")
