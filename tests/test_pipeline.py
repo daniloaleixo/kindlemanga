@@ -1,0 +1,91 @@
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from kindlemanga import kcc, mangal
+from kindlemanga.config import Config
+from kindlemanga.pipeline import run_get
+
+FAKES = Path(__file__).parent / "fakes"
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("KINDLEMANGA_MANGAL", str(FAKES / "mangal"))
+    monkeypatch.setenv("KINDLEMANGA_KCC_DIR", str(FAKES))
+    monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
+    for k in ("FAKE_EMPTY", "FAKE_FAIL_POS", "FAKE_GARBAGE", "FAKE_FAIL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(kcc, "kindlegen_ok", lambda: True)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path / "calls.log"
+
+
+def calls(log):
+    return [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+
+
+def get(spec="1-12", cfg=None, pick=None):
+    out = io.StringIO()
+    rc = run_get("punpun", spec, cfg or Config(), pick, out)
+    return rc, out.getvalue()
+
+
+def test_mobi_without_kindlegen(monkeypatch, env):
+    monkeypatch.setattr(kcc, "kindlegen_ok", lambda: False)
+    rc, out = get()
+    assert rc == 2
+    assert "archive.org" in out and "EPUB" in out
+    assert calls(env) == []
+
+
+def test_no_hits(monkeypatch):
+    monkeypatch.setenv("FAKE_EMPTY", "1")
+    out = io.StringIO()
+    assert run_get("zzzz", "1", Config(), None, out) == 1
+    assert 'No manga found for "zzzz" on Mangapill' in out.getvalue()
+
+
+def test_two_hits_need_pick(monkeypatch):
+    monkeypatch.setattr(mangal, "search", lambda q, s: [
+        mangal.MangaHit(0, "Punpun A", s), mangal.MangaHit(1, "Punpun B", s)])
+    rc, out = get()
+    assert rc == 2
+    assert "Punpun A" in out and "Punpun B" in out and "--pick" in out
+
+
+def test_batches_download_then_convert(env):
+    rc, out = get("1-12", Config(batch=5, format="EPUB"))
+    assert rc == 0
+    assert "Done: 12 converted, 0 failed" in out
+    seq = []
+    for c in calls(env):
+        if isinstance(c, list):
+            if "-d" in c:
+                seq.append(("dl", c[c.index("-c") + 1]))
+        else:
+            seq.append(("conv", None))
+    dls = [s[1] for s in seq if s[0] == "dl"]
+    assert dls == ["0,1,2,3,4", "5,6,7,8,9", "10,11"]
+    # all 5 conversions of batch 1 sit between download 1 and download 2
+    kinds = [s[0] for s in seq]
+    assert kinds[:7] == ["dl"] + ["conv"] * 5 + ["dl"]
+
+
+def test_failures_reported(monkeypatch):
+    monkeypatch.setenv("FAKE_FAIL_POS", "1")
+    real = kcc.convert
+
+    def flaky(src, outdir, cfg):
+        if "Chapter 4" in Path(src).name:
+            raise kcc.ConvertError("conversion exploded")
+        return real(src, outdir, cfg)
+
+    monkeypatch.setattr(kcc, "convert", flaky)
+    rc, out = get("1-5", Config(format="EPUB"))
+    assert rc == 1
+    assert "✗ Chapter 2: boom" in out
+    assert "✗ Chapter 4: conversion exploded" in out
+    assert "Done: 3 converted, 2 failed" in out
