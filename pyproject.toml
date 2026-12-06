@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kindlemanga"
+version = "0.1.0"
+description = "Download manga with mangal and convert it for Kindle with KCC"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+kindlemanga = "kindlemanga.cli:main"
+
+[tool.setuptools]
+packages = ["kindlemanga"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
