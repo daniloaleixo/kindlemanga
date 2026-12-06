@@ -63,6 +63,17 @@ def convert(src: Path, outdir: Path, cfg: Config) -> Path | None:
             raise ConvertError(
                 f"expected one output file from KCC, found {len(produced)}"
             )
-        dest = outdir / produced[0].name
-        shutil.move(str(produced[0]), dest)
+        made = produced[0]
+        if made.suffix != f".{ext}":
+            raise ConvertError(
+                f"KCC produced {made.name} instead of a .{ext}"
+                + (" — is kindlegen working?" if ext == "mobi" else "")
+            )
+        dest = outdir / made.name
+        part = outdir / f".{made.name}.part"
+        try:
+            shutil.copyfile(made, part)
+            os.replace(part, dest)
+        finally:
+            part.unlink(missing_ok=True)
         return dest

@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -74,3 +75,39 @@ def test_output_dir():
     assert kcc.output_dir(Path("/m/X"), "EPUB").name == "epub"
     assert kcc.output_dir(Path("/m/X"), "MOBI").name == "kindle"
     assert kcc.output_dir(Path("/m/X"), "KFX").name == "kindle"
+
+
+def test_wrong_extension_raises_and_leaves_nothing(env, monkeypatch):
+    _, _, src, out = env
+    monkeypatch.setenv("FAKE_BAD_EXT", "1")
+    with pytest.raises(kcc.ConvertError, match=r"instead of a \.mobi.*kindlegen"):
+        kcc.convert(src, out, Config())
+    assert not out.exists() or list(out.iterdir()) == []
+
+
+def test_move_goes_through_part_file(env, monkeypatch):
+    _, _, src, out = env
+    seen = []
+    real = os.replace
+
+    def spy(a, b):
+        seen.append((Path(a), Path(b)))
+        return real(a, b)
+
+    monkeypatch.setattr(os, "replace", spy)
+    res = kcc.convert(src, out, Config())
+    assert seen == [(out / ".Chapter 1.mobi.part", res)]
+    assert sorted(p.name for p in out.iterdir()) == ["Chapter 1.mobi"]
+
+
+def test_interrupted_copy_never_uses_final_name(env, monkeypatch):
+    _, _, src, out = env
+
+    def boom(a, b, *args, **kw):
+        Path(b).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(kcc.shutil, "copyfile", boom)
+    with pytest.raises(KeyboardInterrupt):
+        kcc.convert(src, out, Config())
+    assert not (out / "Chapter 1.mobi").exists()
