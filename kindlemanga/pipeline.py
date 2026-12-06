@@ -1,6 +1,7 @@
 """The `get` pipeline: search, select, then download and convert in batches."""
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 from typing import TextIO
 
@@ -9,8 +10,10 @@ from kindlemanga.config import Config
 
 KINDLEGEN_HELP = (
     "kindlegen is required for MOBI output but was not found.\n"
-    "Get kindlegen_linux_2.6_i386_v2_9.tar.gz from archive.org and put it in\n"
-    "~/.config/kindlemanga/kindlegen/, or set format = \"EPUB\" in your config."
+    "Download kindlegen_linux_2.6_i386_v2_9.tar.gz from\n"
+    "https://archive.org/download/kindlegen2.9/kindlegen_linux_2.6_i386_v2_9.tar.gz,\n"
+    "extract the `kindlegen` binary from it to ~/.config/kindlemanga/kindlegen/kindlegen\n"
+    "and run `chmod +x` on it, or set format = \"EPUB\" in your config."
 )
 
 
@@ -22,18 +25,32 @@ def choose_hit(
     if not hits:
         print(f'No manga found for "{query}" on {cfg.source}', file=out)
         return 1
-    if pick is None:
-        if len(hits) > 1:
-            print(f'Several matches for "{query}"; choose one with --pick N:', file=out)
-            print_hits(hits, out)
-            return 2
-        return hits[0]
-    return mangal.MangaHit(pick=pick, name="", source=cfg.source)
+    if pick is not None:
+        if 0 <= pick < len(hits):
+            return hits[pick]
+        print(f"--pick {pick} is out of range: found {len(hits)} result(s)", file=out)
+        print_hits(hits, out)
+        return 2
+    if len(hits) > 1:
+        print(f'Several matches for "{query}"; choose one with --pick N:', file=out)
+        print_hits(hits, out)
+        return 2
+    return hits[0]
 
 
 def print_hits(hits: list[mangal.MangaHit], out: TextIO) -> None:
     for h in hits:
         print(f"{h.pick}  {h.name}  ({h.source})", file=out)
+
+
+def _label(c: chapters.ChapterInfo) -> str:
+    if c.number is None:
+        return c.name
+    return f"{c.number:g}"
+
+
+def _progress_range(batch: list[chapters.ChapterInfo]) -> str:
+    return f"{_label(batch[0])}\u2013{_label(batch[-1])}"
 
 
 def run_get(query: str, spec: str, cfg: Config, pick: int | None, out: TextIO) -> int:
@@ -68,6 +85,7 @@ def run_get(query: str, spec: str, cfg: Config, pick: int | None, out: TextIO) -
     todo = selection.chapters
     for i in range(0, len(todo), cfg.batch):
         batch = todo[i : i + cfg.batch]
+        print(f"Downloading chapters {_progress_range(batch)} ({len(batch)})\u2026", file=out)
         try:
             result = mangal.download(
                 query, cfg.source, pick, [c.position for c in batch], Path.cwd()
@@ -82,6 +100,10 @@ def run_get(query: str, spec: str, cfg: Config, pick: int | None, out: TextIO) -
                 fail(c.name, failed_pos[c.position])
         ok = [c for c in batch if c.position not in failed_pos]
         for c, path in zip(ok, result.paths):
+            if not zipfile.is_zipfile(path):
+                path.unlink(missing_ok=True)
+                fail(c.name, "download was incomplete; run the command again to re-download it")
+                continue
             try:
                 kcc.convert(path, kcc.output_dir(path.parent, cfg.format), cfg)
             except kcc.ConvertError as e:

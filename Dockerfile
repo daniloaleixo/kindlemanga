@@ -50,6 +50,7 @@ COPY --from=mangal /out/mangal /usr/local/bin/mangal
 # kindlegen is not shipped; the launcher mounts it at /opt/kcc/kindlegen
 RUN ln -s /opt/kcc/kindlegen/kindlegen /usr/local/bin/kindlegen
 ENV PATH="/opt/venv/bin:$PATH" \
-    KINDLEMANGA_KCC_DIR=/opt/kcc
+    KINDLEMANGA_KCC_DIR=/opt/kcc \
+    PYTHONUNBUFFERED=1
 WORKDIR /work
 ENTRYPOINT ["kindlemanga"]

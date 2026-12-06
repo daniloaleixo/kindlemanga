@@ -3,6 +3,7 @@
 FAKE_LOG        file to append argv (JSON, one line per call)
 FAKE_EMPTY      if set, JSON output is {"result": []}
 FAKE_FAIL_POS   chapter position that fails during -d (exit 1)
+FAKE_TRUNCATE_POS chapter position whose .cbz is written truncated
 FAKE_GARBAGE    if set, exit 1 with unstructured stderr
 """
 import json, os, sys
@@ -40,7 +41,12 @@ if "-d" in argv:
                               "name": name, "error": "boom"}), file=sys.stderr)
             continue
         path = dest / f"[001] {name}.cbz"
-        path.write_bytes(b"PK")
+        if os.environ.get("FAKE_TRUNCATE_POS") is not None and int(os.environ["FAKE_TRUNCATE_POS"]) == p:
+            path.write_bytes(b"PK\x03\x04 truncated")
+        else:
+            import zipfile
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("1.png", b"x")
         print(path)
     if failed:
         print(f"✗ {failed} of {len(positions)} chapters failed", file=sys.stderr)
