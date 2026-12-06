@@ -57,6 +57,9 @@ kindlemanga does not ship it.
 Use the **Linux** binary even on a Mac. kindlemanga runs it inside the Linux
 container, so the macOS binary (from Kindle Previewer) does not work.
 
+With format MOBI and no kindlegen, `get` stops before downloading anything and
+tells you how to fix it.
+
 If you would rather skip kindlegen, set `format = "EPUB"` (or `CBZ`, `PDF`) in
 your config.
 

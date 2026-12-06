@@ -7,8 +7,23 @@ CFG=${XDG_CONFIG_HOME:-$HOME/.config}/kindlemanga
 BIN=$HOME/.local/bin
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+if ! command -v docker >/dev/null 2>&1; then
+  echo "error: docker is not installed or not on your PATH; install Docker first" >&2
+  exit 1
+fi
+
 mkdir -p "$BIN" "$CFG/sources" "$CFG/kindlegen"
-cp "$HERE/bin/kindlemanga" "$BIN/kindlemanga"
+if [ -f "$HERE/bin/kindlemanga" ]; then
+  cp "$HERE/bin/kindlemanga" "$BIN/kindlemanga"
+else
+  # Run through a pipe: there is no clone next to the script, so download the launcher.
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "error: curl is required to download the launcher" >&2
+    exit 1
+  fi
+  curl -fsSL -o "$BIN/kindlemanga" \
+    "https://raw.githubusercontent.com/daniloaleixo/kindlemanga/${KINDLEMANGA_REF:-main}/bin/kindlemanga"
+fi
 chmod +x "$BIN/kindlemanga"
 
 case ":$PATH:" in
