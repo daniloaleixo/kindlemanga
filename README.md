@@ -103,6 +103,10 @@ MOBI (and KFX) files land in its `kindle/` subfolder; other formats land in a
 subfolder named after the format (`epub/`, `cbz/`, `pdf/`). Chapters that are
 already converted are skipped, so you can re-run the same command safely.
 
+KFX output is an `.epub` file, not a finished Kindle file. It still needs
+Kindle Previewer (or Calibre's KFX plugin) to turn it into KFX before it can go
+on a Kindle.
+
 ## Configuration
 
 Settings live in `~/.config/kindlemanga/config.toml` (the installer creates it
@@ -120,7 +124,7 @@ Unknown keys and invalid values are reported as errors.
 
 ### Custom sources
 
-Drop your own Lua source files in `~/.config/kindlemanga/sources/` and select
+Drop your own source files (`.lua` or `.toml`) in `~/.config/kindlemanga/sources/` and select
 one with `source = "..."` or `--source`.
 
 ## Getting files onto your Kindle
