@@ -1,0 +1,24 @@
+#!/bin/sh
+# Launcher: runs the kindlemanga Docker image with the current directory as /work.
+set -eu
+
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}/kindlemanga
+IMAGE=${KINDLEMANGA_IMAGE:-ghcr.io/daniloaleixo/kindlemanga:latest}
+CHOME=/tmp/kindlemanga-home
+
+# Create the mount sources ourselves so docker does not create them as root.
+mkdir -p "$CFG/sources" "$CFG/kindlegen"
+
+TTY=
+[ -t 0 ] && TTY=-it
+
+# --tmpfs makes HOME writable for any uid (docker would create the sources
+# mount parents as root). $TTY is deliberately unquoted: empty means no argument.
+# shellcheck disable=SC2086
+exec docker run --rm $TTY --platform linux/amd64 --user "$(id -u):$(id -g)" --tmpfs "$CHOME:mode=1777" \
+  -e HOME="$CHOME" -e KINDLEMANGA_CONFIG=/config/config.toml \
+  -e MANGAL_CONFIG_PATH="$CHOME/mangal" \
+  -v "$PWD:/work" -v "$CFG:/config:ro" \
+  -v "$CFG/sources:$CHOME/mangal/sources:ro" \
+  -v "$CFG/kindlegen:/opt/kcc/kindlegen:ro" \
+  "$IMAGE" "$@"
